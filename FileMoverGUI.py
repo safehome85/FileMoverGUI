@@ -119,16 +119,26 @@ class CopyWorker(QThread):
             self.failed_ips.add(ip)
 
     def handle_ssh(self, ip, log_file):
+        if not self.ssh_credentials:
+            self.log_and_write(log_file, ip, "Error", "SSH credentials not provided for SSH method.")
+            self.failed_ips.add(ip)
+            return
+
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         try:
-            if self.ssh_credentials['use_key']:
-                key = paramiko.RSAKey.from_private_key_file(self.ssh_credentials['key_path'])
-                ssh.connect(hostname=ip, port=self.ssh_credentials['port'],
-                            username=self.ssh_credentials['username'], pkey=key, timeout=10)
+            port = self.ssh_credentials.get('port', 22)
+            username = self.ssh_credentials.get('username')
+            
+            if self.ssh_credentials.get('use_key'):
+                key_path = self.ssh_credentials.get('key_path')
+                if not key_path:
+                    raise ValueError("SSH key path not provided when 'use_key' is selected.")
+                key = paramiko.RSAKey.from_private_key_file(key_path)
+                ssh.connect(hostname=ip, port=port, username=username, pkey=key, timeout=10)
             else:
-                ssh.connect(hostname=ip, port=self.ssh_credentials['port'],
-                            username=self.ssh_credentials['username'], password=self.ssh_credentials['password'], timeout=10)
+                password = self.ssh_credentials.get('password')
+                ssh.connect(hostname=ip, port=port, username=username, password=password, timeout=10)
             
             sftp = ssh.open_sftp()
             self.log.emit(f"[INFO] Starting SSH file transfer to {ip}\n")
